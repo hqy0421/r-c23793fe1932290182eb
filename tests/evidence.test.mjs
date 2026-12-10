@@ -97,11 +97,11 @@ test('revision computes a true byte change without claiming broken evidence', as
   assert.ok(detail.lines[1].text.includes('冬季修订'));
 });
 
-test('unclaimed path is a declared batch-wide observation', async t => {
+test('unclaimed path stays a build-side observation and never faults an entry', async t => {
   const { pair: result, right } = await pair(t, 'extra');
   assert.equal(inventorySummary(right).extras[0].path, 'data/old.txt');
   for (const card of result.cards.values()) {
-    assert.equal(card.faults[0].code, 'loose-file');
+    assert.deepEqual(card.faults, []);
   }
 });
 

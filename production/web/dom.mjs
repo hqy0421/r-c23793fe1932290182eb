@@ -36,7 +36,6 @@ export const copy = {
   'file-missing': '文件缺失',
   'size-mismatch': '长度不符',
   'digest-mismatch': '摘要不符',
-  'loose-file': '清单外文件',
   'entry-absent': '缺少入口',
   'invalid-root': '无效页面',
   'undeclared-reference': '未声明依赖',

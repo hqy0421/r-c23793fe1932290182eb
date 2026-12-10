@@ -7,7 +7,6 @@ const captions = Object.freeze({
   'file-missing': '声明文件未到盘',
   'size-mismatch': '实物长度与声明不同',
   'digest-mismatch': '实物摘要与声明不同',
-  'loose-file': '有文件无法归入本次清单',
   'collection-mismatch': '两版属于不同资料集',
   added: '候选版新增依赖',
   removed: '候选版移除依赖',
@@ -134,9 +133,6 @@ export function buildFaults(build, trace, side, entry) {
         path: build.facts.get(slot)?.path ?? null
       }));
     }
-  }
-  for (const path of build.extras) {
-    faults.push(finding('loose-file', side, null, { path }));
   }
   return faults;
 }

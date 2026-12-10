@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openWorkspace } from '../production/service/workspace.mjs';
-import { fingerprint } from '../production/evidence/contract.mjs';
+import { fingerprint, digest } from '../production/evidence/contract.mjs';
 import { examinePacket } from '../production/release/packet.mjs';
 import { approve, rewriteSlot, sandbox, selected, serve } from './fixtures.mjs';
 
@@ -197,4 +197,53 @@ test('independent replay diagnoses post-build coherent drift without changing th
   assert.equal(changed.sides[1].files[0].id, 'data/desk.json');
   assert.notEqual(changed.pairId, audit.pairId);
   assert.equal((await workspace.inspect(spec.id)).pairId, changed.pairId);
+});
+
+test('an unclaimed file never gates entries and is not carried into any release', async t => {
+  const { workspace, spec, audit } = await setup(t, 'extra');
+  assert.deepEqual(audit.candidate.inventory.extras.map(file => file.path), ['data/old.txt']);
+  assert.deepEqual(audit.reviews.counts, { ready: 3, broken: 0, approved: 0, review: 0 });
+  const plan = await workspace.preview(spec.id, selected(audit, 'desk', 'print'));
+  assert.equal(plan.eligible, true);
+  assert.deepEqual(plan.holds, []);
+  const issue = await workspace.publish(spec.id, selected(audit, 'desk', 'print'));
+  const paths = issue.files.map(file => file.path);
+  assert.ok(!paths.includes('data/old.txt'));
+  assert.ok(paths.includes('data/legend.json'));
+  assert.equal(workspace.asset(issue.number, 'data/old.txt'), null);
+});
+
+test('a shared segment drift holds every owner while an untouched entry still releases', async t => {
+  const { root, spec, audit, workspace } = await setup(t, 'revision');
+  await approve(workspace, audit, 'atlas');
+  await rewriteSlot(root, spec.id, 'candidate', 'legend',
+    Buffer.from('{"map":"共享图例漂移"}'), true);
+  const drifted = await workspace.inspect(spec.id);
+  for (const id of ['atlas', 'desk', 'print']) {
+    const status = drifted.reviews.statuses.find(row => row.entry === id);
+    assert.equal(status.state, 'review');
+  }
+  const legendCard = drifted.cards.find(card => card.id === 'desk');
+  assert.ok(legendCard.deltas.some(delta => delta.slot === 'legend' &&
+    delta.reasons.includes('content')));
+  const held = await workspace.preview(spec.id, selected(drifted, 'desk', 'print'));
+  assert.equal(held.eligible, false);
+  assert.deepEqual(held.holds.map(row => [row.entry, row.reason]).sort(),
+    [['desk', 'needs-review'], ['print', 'needs-review']]);
+});
+
+test('each issue seals only the complete closure its entries declared', async t => {
+  const { workspace, spec, audit } = await setup(t, 'identical');
+  const issue = await workspace.publish(spec.id, selected(audit, 'atlas'));
+  const expected = ['atlas.html', 'assets/folio.css', 'assets/reader.js',
+    'data/atlas.json', 'data/legend.json'].sort();
+  assert.deepEqual(issue.files.map(file => file.path).sort(), expected);
+  for (const path of expected) {
+    const sealed = workspace.asset(issue.number, path);
+    assert.equal(sealed.digest, digest(sealed.bytes));
+    assert.deepEqual(sealed.owners, ['atlas']);
+  }
+  assert.equal(workspace.asset(issue.number, 'data/desk.json'), null);
+  assert.equal(workspace.asset(issue.number, 'data/print.json'), null);
+  assert.equal(workspace.asset(issue.number, 'desk.html'), null);
 });
